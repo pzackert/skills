@@ -1,0 +1,146 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Master Thesis Review System - Agent & Workflow Definition",
+  "description": "Orchestrierstes Quellen-/Stil-/Schreib-Review der Masterarbeit. Jeder Agent hat ein Pi-Profil (.pi/agents/), eine Skill-Beschreibung (Masterarbeit/review/agents/) und ein definiertes Modell. Der master-review Orchestrator steuert die Teil-Reviews sequenziell pro Kapitel.",
+  "version": "1.0",
+
+  "agents": {
+    "master-review": {
+      "role": "orchestrator",
+      "model": "azure-models/DeepSeek-V4-Flash-0731",
+      "profile": ".pi/agents/master-review.md",
+      "skill": "Masterarbeit/review/agents/master-review.md",
+      "tools": ["read"],
+      "context": "fresh",
+      "description": "Orchestrierungsagent: entscheidet pro Kapitel, welche Teil-Reviews (source/style/write) laufen, in welcher Reihenfolge und konsolidiert die Ergebnisse zu einem Gesamtbericht."
+    },
+    "source-review": {
+      "role": "reviewer",
+      "model": "azure-models/DeepSeek-V4-Flash-0731",
+      "profile": ".pi/agents/source-reviewer.md",
+      "skill": "Masterarbeit/review/agents/source-review.md",
+      "tools": ["read", "grep", "find", "bash"],
+      "context": "fresh",
+      "skills": ["thesis-source-agent"],
+      "description": "Quellenprüfung: identifiziert belegpflichtige Claims und \\quellenluecke{}-Marker, befragt den Korpus via tsa evidence/verify/bibtex, klassifiziert Evidenz (SUPPORTS/CONTRADICTS/INSUFFICIENT)."
+    },
+    "style-review": {
+      "role": "reviewer",
+      "model": "azure-models/DeepSeek-V4-Flash-0731",
+      "profile": ".pi/agents/style-review.md",
+      "skill": "Masterarbeit/review/agents/style-review.md",
+      "tools": ["read", "grep", "find", "bash"],
+      "context": "fresh",
+      "description": "Stilistische LaTeX-Prüfung: Formatierung (kursiv/bold), Seitenrand-Überläufe, Konsistenz von Kommandos, Layout-Probleme."
+    },
+    "spellcheck-review": {
+      "role": "reviewer",
+      "model": "azure-models/DeepSeek-V4-Flash-0731",
+      "profile": ".pi/agents/spellcheck-review.md",
+      "skill": "Masterarbeit/review/agents/spellcheck-review.md",
+      "tools": ["read", "grep", "find", "bash"],
+      "context": "fresh",
+      "description": "Rechtschreibung, Grammatik, Groß-/Kleinschreibung: Tipp- und Grammatikfehler mit Fundstelle und Korrekturvorschlag."
+    },
+    "write-review": {
+      "role": "reviewer",
+      "model": "azure-openai/gpt-5.6-terra",
+      "profile": ".pi/agents/write-review.md",
+      "skill": "Masterarbeit/review/agents/write-review.md",
+      "tools": ["read", "grep", "find", "bash", "edit", "write"],
+      "context": "fresh",
+      "skills": ["vermenschlichen"],
+      "description": "Textuelles Glätten: wendet den /vermenschlichen-Skill an, glättet Kapitel textuell, schreibt NICHT neu, ändert keine inhaltlichen Aussagen oder Belege."
+    }
+  },
+
+  "review_types": {
+    "source": {
+      "agent": "source-review",
+      "input": "LaTeX-Kapitel",
+      "output": "Strukturierter Quellenreport: belegte Claims, Lücken, Kandidaten aus tsa, Empfehlungen",
+      "read_only": true
+    },
+    "style": {
+      "agent": "style-review",
+      "input": "LaTeX-Kapitel",
+      "output": "Stil-/Layout-Befunde: Formatierung, Seitenränder, Kommando-Konsistenz",
+      "read_only": true
+    },
+    "spellcheck": {
+      "agent": "spellcheck-review",
+      "input": "LaTeX-Kapitel",
+      "output": "Rechtschreib-/Grammatik-Befunde: Tippfehler, Kongruenz, Groß-/Kleinschreibung",
+      "read_only": true
+    },
+    "write": {
+      "agent": "write-review",
+      "input": "LaTeX-Kapitel (nach source+style Review)",
+      "output": "Geglätteter Kapiteltext (Vorschlag), diff gegen Original",
+      "read_only": false,
+      "skill": "vermenschlichen",
+      "rule": "Nur textuell glätten, NICHT neu schreiben, keine inhaltlichen/Beleg-Änderungen"
+    }
+  },
+
+  "workflow": {
+    "pipeline": ["source", "style", "spellcheck", "write"],
+    "order": "pro Kapitel sequenziell; source, style und spellcheck können auch parallel laufen",
+    "chapter_scope": "Masterarbeit/chapters/*.tex",
+    "default_chapters": [
+      "01_Einleitung",
+      "02_Grundlagen",
+      "03_Forschungsstand_Kontext_Ansatz",
+      "04_Datenerhebung",
+      "05_Datenanalyse_Kernfaelle",
+      "06_Verfahren_Referenz_Messung",
+      "07_Anwendung_Evaluation",
+      "08_Diskussion_Workflow",
+      "09_Fazit"
+    ],
+    "flow": [
+      {
+        "step": 1,
+        "action": "master-review liest Zielkapitel und entscheidet, welche Teil-Reviews nötig sind",
+        "artifacts": "Auswahl + Auftrag je Teil-Review"
+      },
+      {
+        "step": 2,
+        "action": "source-review läuft über das Kapitel (belegt / markiert Lücken)",
+        "output": "Masterarbeit/review/reports/<kapitel>_source.md"
+      },
+      {
+        "step": 3,
+        "action": "style-review läuft über das Kapitel (Formatierung/Layout)",
+        "output": "Masterarbeit/review/reports/<kapitel>_style.md"
+      },
+      {
+        "step": 4,
+        "action": "spellcheck-review läuft über das Kapitel (Rechtschreibung/Grammatik)",
+        "output": "Masterarbeit/review/reports/<kapitel>_spellcheck.md"
+      },
+      {
+        "step": 5,
+        "action": "master-review konsolidiert source+style+spellcheck, entscheidet ob write-review nötig",
+        "output": "Auftrag für write-review"
+      },
+      {
+        "step": 6,
+        "action": "write-review glättet Kapitel textuell (vermenschlichen-Skill)",
+        "output": "Masterarbeit/review/diffs/<kapitel>.patch"
+      },
+      {
+        "step": 7,
+        "action": "master-review erzeugt Gesamtbericht pro Kapitel",
+        "output": "Masterarbeit/review/master-review.md"
+      }
+    ]
+  },
+
+  "output": {
+    "reports_dir": "Masterarbeit/review/reports/",
+    "diffs_dir": "Masterarbeit/review/diffs/",
+    "master_report": "Masterarbeit/review/master-review.md",
+    "workflow_definition": "Masterarbeit/review/workflow.definition.json"
+  }
+}

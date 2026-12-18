@@ -1,0 +1,9 @@
+{
+  "name": "pzackert-skills",
+  "owner": "pzackert",
+  "description": "Zentrale Skills-Sammlung für Pi Agent, Claude Code, Codex & andere Agent Harnesses",
+  "homepage": "https://github.com/pzackert/skills",
+  "repository": "https://github.com/pzackert/skills",
+  "license": "MIT",
+  "tags": ["skills", "azure", "data-analytics", "engineering", "design"]
+}

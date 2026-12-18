@@ -1,0 +1,26 @@
+{
+  "name": "pzackert-skills",
+  "version": "1.0.0",
+  "description": "Zentrale Skills-Sammlung für Pi Agent, Claude Code, Codex & andere Agent Harnesses. Enthält Skills für Azure, Data Analytics, Engineering, Design und mehr.",
+  "author": {
+    "name": "Patrick Zackert",
+    "url": "https://github.com/pzackert"
+  },
+  "homepage": "https://github.com/pzackert/skills",
+  "repository": "https://github.com/pzackert/skills",
+  "license": "MIT",
+  "keywords": [
+    "skills",
+    "agents",
+    "claude-code",
+    "pi-agent",
+    "codex",
+    "azure",
+    "data-analytics",
+    "engineering",
+    "design"
+  ],
+  "skills": [
+    "./skills/*"
+  ]
+}
